@@ -1,10 +1,11 @@
-'''Batch rename files with a numbered prefix.'''
+'''Batch rename files with a numbered prefix and a dry-run preview.'''
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Sequence
 
 DEFAULT_DIGITS = 3
 
@@ -15,6 +16,9 @@ class RenamePlan:
 
     source: Path
     target: Path
+
+    def as_dict(self) -> dict[str, str]:
+        return {'source': str(self.source), 'target': str(self.target)}
 
 
 class RenameBatchError(Exception):
@@ -76,3 +80,30 @@ def build_plan(
         seen.add(target)
         plan.append(RenamePlan(source=source, target=target))
     return plan
+
+
+def render_plan(plan: Sequence[RenamePlan], as_json: bool = False) -> str:
+    '''Render a plan for a terminal or JSON consumer.'''
+    if as_json:
+        return json.dumps([item.as_dict() for item in plan], indent=2)
+    if not plan:
+        return 'no files matched'
+    return '\n'.join(f'{item.source} -> {item.target.name}' for item in plan)
+
+
+def apply_plan(
+    plan: Sequence[RenamePlan],
+    dry_run: bool = False,
+) -> list[RenamePlan]:
+    '''Apply a plan, or return it unchanged in dry-run mode.'''
+    if dry_run:
+        return list(plan)
+    completed: list[RenamePlan] = []
+    for item in plan:
+        if item.target.exists():
+            raise RenameBatchError(
+                f'target appeared before rename: {item.target}'
+            )
+        item.source.rename(item.target)
+        completed.append(item)
+    return completed
