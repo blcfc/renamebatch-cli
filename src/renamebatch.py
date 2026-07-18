@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Sequence
@@ -107,3 +109,76 @@ def apply_plan(
         item.source.rename(item.target)
         completed.append(item)
     return completed
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog='renamebatch',
+        description='Rename files with a numbered prefix.',
+    )
+    parser.add_argument(
+        'directory',
+        type=Path,
+        help='directory containing files to rename',
+    )
+    parser.add_argument(
+        '--prefix',
+        required=True,
+        help='text placed before the number',
+    )
+    parser.add_argument(
+        '--start',
+        type=int,
+        default=1,
+        help='first number in the sequence',
+    )
+    parser.add_argument(
+        '--digits',
+        type=int,
+        default=DEFAULT_DIGITS,
+        help='zero-padding width',
+    )
+    parser.add_argument(
+        '--pattern',
+        default='*',
+        help='glob pattern used to select files',
+    )
+    parser.add_argument(
+        '--recursive',
+        action='store_true',
+        help='include nested directories',
+    )
+    parser.add_argument(
+        '--dry-run',
+        action='store_true',
+        help='preview without renaming',
+    )
+    parser.add_argument(
+        '--json',
+        action='store_true',
+        help='print the plan as JSON',
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        plan = build_plan(
+            directory=args.directory,
+            prefix=args.prefix,
+            start=args.start,
+            digits=args.digits,
+            pattern=args.pattern,
+            recursive=args.recursive,
+        )
+        print(render_plan(plan, as_json=args.json))
+        apply_plan(plan, dry_run=args.dry_run)
+    except RenameBatchError as exc:
+        print(f'renamebatch: {exc}', file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
